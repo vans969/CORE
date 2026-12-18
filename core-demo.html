@@ -1,0 +1,158 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CORE | Solar monitoring demo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0c10;color:#f5f6fa;font:15px/1.5 system-ui,sans-serif}
+header{background:#060709;border-bottom:1px solid #27282f}
+nav,main{width:min(1220px,92%);margin:auto}
+nav,.row,.legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+nav{padding:19px 0}
+.logo{font-size:24px;font-weight:900;letter-spacing:3px}
+.logo::before{content:'☀';color:#ffb636;margin-right:9px}
+a{color:inherit;text-decoration:none}
+nav a:hover,.back:hover{color:#ffb636}
+small,p,.back{color:#a5adbf}
+nav small{margin-left:auto;border:1px solid #383a45;padding:4px 10px;border-radius:20px}
+main{padding:30px 0}
+.row{justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.8px}
+h2{font-size:17px;margin-bottom:18px}
+select{background:#14151b;color:white;padding:10px 16px;border:1px solid #393b45;border-radius:8px;font:inherit}
+.grid,.split{display:grid;gap:16px;margin-top:22px;grid-template-columns:repeat(3,1fr)}
+.split{grid-template-columns:1.6fr 1fr}
+article{background:#16171d;border:1px solid #252731;border-radius:14px;padding:22px;min-width:0}
+strong{display:block;font-size:clamp(22px,2.6vw,32px);margin:12px 0}
+strong small{font-size:15px}
+meter{width:100%;height:13px;display:block;margin:10px 0}
+meter::-webkit-meter-optimum-value{background:#589aff}
+.legend{font-size:12px;color:#bdc4d3}
+.legend span:before{content:'●';color:#559aff;margin-right:6px}
+.legend span:first-child:before{color:#ff943f}
+canvas{width:100%;height:260px;display:block;margin-top:12px}
+.site{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px 10px;border-top:1px solid #2b2d35}
+a.site:hover{background:#20222a}
+.site small{display:block;margin-top:4px}
+.good{color:#46dcb3}
+.warn{color:#ffb850}
+.back{display:inline-block;margin-bottom:12px}
+@media(max-width:800px){.grid,.split{grid-template-columns:1fr;gap:10px}article{padding:16px}nav{gap:10px}nav small{font-size:11px}strong{margin:5px 0}}
+</style>
+<header><nav><a class="logo" href="#dashboard">CORE</a><a href="#dashboard">Dashboard</a><small>Demo · Simulated data</small></nav></header>
+<main>
+<a class="back" id="back" href="#dashboard">← All plants</a>
+<div class="row">
+<div><p id="subtitle"></p><h1 id="heading"></h1></div>
+<select aria-label="Reporting month" id="month"><option value="0">December 2026</option><option value="1">November 2026</option></select>
+</div>
+<div class="grid" id="metrics"></div>
+<div class="split">
+<article>
+<h2>Energy Tracker</h2>
+<div class="legend"><span>Energy Potential</span><span>Energy Delivered</span></div>
+<canvas id="chart" role="img" aria-label="Hourly energy potential and delivery in kWh"></canvas>
+</article>
+<article><h2 id="panel"></h2><div id="details"></div></article>
+</div>
+</main>
+<script>
+const plants = [
+    {id:'bay', name:'Bay Solar Park', capacity:1280, daily:[5090,4810], target:156000, pr:[86,83]},
+    {id:'hill', name:'Highland Solar', capacity:920, daily:[3380,3570], target:105000, pr:[81,84]},
+    {id:'east', name:'East Roof PV', capacity:650, daily:[1890,2310], target:67000, pr:[69,78]},
+    {id:'lake', name:'Lakeview Solar', capacity:750, daily:[2950,2610], target:86000, pr:[85,79]}
+];
+const element = id => document.getElementById(id);
+const format = value => value.toLocaleString('en-US', {maximumFractionDigits:1});
+const month = element('month');
+const canvas = element('chart');
+
+function drawChart(delivered, potential) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale,scale);
+    const weights = [0,2,5,8,12,14,16,15,12,9,5,2,0];
+    const peak = Math.ceil(potential * 0.16 / 200) * 200;
+    const x = i => 48 + (width - 66) * i / 12;
+    const y = value => height - 26 - (height - 42) * value / peak;
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#a5adbf';
+    for (let tick = 0; tick <= 4; tick++) {
+        const level = peak * tick / 4;
+        ctx.fillText(format(level), 2, y(level)+4);
+        ctx.fillRect(48,y(level),width-66,0.25);
+    }
+    for (let hour = 0; hour <= 12; hour += width < 460 ? 3 : 2) {
+        ctx.fillText((6+hour)+':00',x(hour)-14,height-4);
+    }
+    for (const [total,color] of [[potential,'#ff943f'],[delivered,'#559aff']]) {
+        ctx.beginPath();
+        weights.forEach((weight,i) => ctx.lineTo(x(i),y(total*weight/100)));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        const fill = ctx.createLinearGradient(0,0,0,height);
+        fill.addColorStop(0,color+'65');
+        fill.addColorStop(1,color+'08');
+        ctx.fillStyle = fill;
+        ctx.fill();
+    }
+}
+
+function render() {
+    const selected = plants.find(plant => location.hash === '#overview/'+plant.id);
+    const sites = selected ? [selected] : plants;
+    const period = Number(month.value);
+    const sum = fn => sites.reduce((total,plant) => total + fn(plant),0);
+    const today = sum(plant => plant.daily[period]);
+    const potential = sum(plant => plant.daily[period]*100/plant.pr[period]);
+    const monthly = today * (period ? 30 : 31);
+    const target = sum(plant => plant.target);
+    const annual = sum(plant => plant.target*9.6 + plant.daily[1]*30 + (period ? 0 : plant.daily[0]*31));
+    element('back').style.display = selected ? 'inline-block' : 'none';
+    element('subtitle').textContent = selected ? selected.name : '4 solar plants · 3.6 MWp';
+    element('heading').textContent = selected ? 'System Overview' : 'Dashboard';
+    const cards = [
+        ['Today Energy Delivered',today,0],
+        ['Energy Achievement',monthly,target],
+        ['Accumulative Achievement',annual,target*12]
+    ];
+    element('metrics').innerHTML = cards.map(([label,value,goal]) => `
+        <article><b>${label}</b><strong>${format(value)} <small>kWh</small></strong>
+        ${goal ? `<meter min="0" max="${goal}" value="${Math.min(value,goal)}"></meter>
+        <small>${format(value*100/goal)}% of ${format(goal)} kWh target</small>` :
+        `<small>End of day · ${period ? '30 Nov' : '31 Dec'} 2026</small>`}
+        </article>`).join('');
+    element('panel').textContent = selected ? 'Plant Performance' : 'Power Plant Health';
+    if (selected) {
+        const rows = [
+            ['Installed capacity',format(selected.capacity)+' kWp'],
+            ['Performance Ratio',selected.pr[period]+'%'],
+            ['Availability',selected.pr[period]<75 ? '94.2%' : '99.8%'],
+            ['Active alarms',selected.pr[period]<75 ? '2 warnings' : '0']
+        ];
+        element('details').innerHTML = rows.map(([name,value]) =>
+            `<div class="site">${name}<b>${value}</b></div>`).join('');
+    } else {
+        element('details').innerHTML = plants.map(plant => {
+            const warning = plant.pr[period] < 75;
+            return `<a class="site" href="#overview/${plant.id}">
+                <div>${plant.name}<small>${format(plant.daily[period])} kWh · PR ${plant.pr[period]}%</small></div>
+                <span class="${warning ? 'warn' : 'good'}">${warning ? 'Warning' : 'Healthy'} ›</span></a>`;
+        }).join('');
+    }
+    drawChart(today,potential);
+}
+window.addEventListener('hashchange',render);
+window.addEventListener('resize',render);
+month.addEventListener('change',render);
+render();
+</script>
+</html>

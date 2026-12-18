@@ -1,0 +1,12 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="24" height="24" rx="4" fill="url(#paint0_linear_5250_54130)"/>
+<rect x="0.5" y="0.5" width="23" height="23" rx="3.5" stroke="white" stroke-opacity="0.16"/>
+<path opacity="0.6" d="M9.99992 14L5.33325 18.6667M5.33325 18.6667H9.23792M5.33325 18.6667V14.762" stroke="#F6F8FA" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M13.9999 10.0002L18.6666 5.3335M18.6666 5.3335H14.7619M18.6666 5.3335V9.23816" stroke="#F6F8FA" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+<linearGradient id="paint0_linear_5250_54130" x1="12" y1="24" x2="12" y2="-3.70141e-07" gradientUnits="userSpaceOnUse">
+<stop stop-color="#222126"/>
+<stop offset="1" stop-color="#111115"/>
+</linearGradient>
+</defs>
+</svg>

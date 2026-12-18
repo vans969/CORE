@@ -1,0 +1,294 @@
+VOLEX  |  Panduan update data B2 ke B1  |  MySQL
+==================================================
+17 tabel dalam 6 database. Gunakan satu koneksi MySQL yang tetap terbuka.
+Dokumen ini untuk operator. Jangan impor seluruh file sebagai skrip SQL.
+
+Pemetaan yang harus dikonfirmasi di server
+  B1   3huKI9   id_project 30   id_cluster 14   tetap
+  B2   3huKI8   id_project 31   id_cluster 15   pindah ke 3huKI9 dan 30
+  Cluster 15 tetap 15. SN dan ID perangkat tetap. Nama perangkat tidak diubah.
+  Data cuaca tetap memakai dua kode lama. Target tetap milik B1.
+  Tidak ada perintah menghapus tb_project atau mengubah akun dan hak akses.
+
+Sebelum mulai
+1. Backup data dan kode. Jeda pengiriman serta job summary VLX dan siapkan
+   pengiriman ulang data tertunda. Pastikan tabel server memakai InnoDB.
+2. Jalankan bagian A dan seluruh bagian B terlebih dahulu. Simpan hasilnya.
+   Pastikan nama database dan pasangan ID sama dengan server. Periksa juga
+   Audit-VLX.sql untuk tabel lain di luar daftar. Di lokal ada tabel senama
+   smart.tbl_monitoring_kwh. Dokumen ini hanya mengubah versi energymeter.
+3. Jika ada B2 di luar cluster 15, ID tidak sesuai, atau 3huKI9 cluster 15
+   sudah berisi data, periksa kemungkinan duplikat sebelum melanjutkan.
+   Tabel tanpa baris B2 dapat dilewati. Untuk tb_energy_monthly, periksa
+   periode yang sama dan rekonsiliasi bila ada dua catatan untuk satu bulan.
+4. Jalankan C hanya setelah pemeriksaan selesai. Untuk tabel besar periksa
+   kapasitas, waktu eksekusi dan dampak lock terlebih dahulu. Hindari transaksi
+   besar saat server sibuk. Gunakan klien MySQL dengan koneksi persisten.
+   Jangan memisahkan transaksi ke beberapa permintaan phpMyAdmin.
+5. Di koneksi yang sama, lakukan pemeriksaan D sebelum menyimpan perubahan.
+
+A. KONFIRMASI MASTER DAN TOTAL ENERGI
+-------------------------------------
+SELECT id_project, url_akses, initial, nama_project
+FROM u126464583_smart.tb_project
+WHERE id_project IN (30,31) OR url_akses IN ('3huKI8','3huKI9');
+
+SELECT id_cluster, kode_project, id_project, nama_cluster, modul_area, pv_capacity
+FROM u126464583_smart.tb_cluster_monitoring
+WHERE id_cluster IN (14,15) OR kode_project IN ('3huKI8','3huKI9');
+
+SELECT kode_project, id_cluster, device_name, sn
+FROM u126464583_smart.tb_devices
+WHERE kode_project IN ('3huKI8','3huKI9') ORDER BY id_cluster, sn;
+
+SELECT month, id_project, url_akses, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_energy_monthly
+WHERE id_project IN (30,31) OR url_akses IN ('3huKI8','3huKI9')
+GROUP BY month, id_project, url_akses ORDER BY month;
+
+SELECT id_cluster, DATE_FORMAT(created,'%Y-%m') AS bulan,
+       COUNT(*) AS jumlah, ROUND(SUM(energy_production),2) AS kwh
+FROM u126464583_smart.tb_summary_energy
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY id_cluster, DATE_FORMAT(created,'%Y-%m') ORDER BY bulan, id_cluster;
+
+B. CEK SEBELUM DAN SESUDAH PER TABEL
+-------------------------------------
+-- 01  smart.tb_devices
+SELECT 'tb_devices' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_devices
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 02  smart.tb_summary_energy
+SELECT 'tb_summary_energy' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_summary_energy
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 03  smart.tb_summary_export
+SELECT 'tb_summary_export' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_summary_export
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 04  smart.tb_energy_offset
+SELECT 'tb_energy_offset' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_energy_offset
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 05  smart.tb_energy_offset_monthly
+SELECT 'tb_energy_offset_monthly' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_energy_offset_monthly
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 06  smart.tb_energy_monthly
+SELECT 'tb_energy_monthly' AS tabel, url_akses, id_project, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_energy_monthly
+WHERE url_akses IN ('3huKI8','3huKI9') OR id_project IN (30,31)
+GROUP BY url_akses, id_project;
+
+-- 07  smart.tb_trip
+SELECT 'tb_trip' AS tabel, url_akses, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_trip
+WHERE url_akses IN ('3huKI8','3huKI9')
+GROUP BY url_akses, id_cluster;
+
+-- 08  smart.tb_report_core
+SELECT 'tb_report_core' AS tabel, url_akses, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_report_core
+WHERE url_akses IN ('3huKI8','3huKI9')
+GROUP BY url_akses;
+
+-- 09  energymeter.tbl_monitoring_kwh
+SELECT 'tbl_monitoring_kwh' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_energymeter.tbl_monitoring_kwh
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 10  inverter_v3.tb_inverter_data
+SELECT 'tb_inverter_data' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_inverter_v3.tb_inverter_data
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 11  inverter_v3.tb_inverter_data_2
+SELECT 'tb_inverter_data_2' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_inverter_v3.tb_inverter_data_2
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 12  string3.tb_pv_string
+SELECT 'tb_pv_string' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_string3.tb_pv_string
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 13  alarm.tb_alarm_system
+SELECT 'tb_alarm_system' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_alarm.tb_alarm_system
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 14  load.tb_power_meter_data
+SELECT 'tb_power_meter_data' AS tabel, kode_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_load.tb_power_meter_data
+WHERE kode_project IN ('3huKI8','3huKI9')
+GROUP BY kode_project, id_cluster;
+
+-- 15  load.tb_load_customer
+SELECT 'tb_load_customer' AS tabel, url_akses, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_load.tb_load_customer
+WHERE url_akses IN ('3huKI8','3huKI9')
+GROUP BY url_akses, id_cluster;
+
+-- 16  load.tb_pv_power
+SELECT 'tb_pv_power' AS tabel, url_akses, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_load.tb_pv_power
+WHERE url_akses IN ('3huKI8','3huKI9')
+GROUP BY url_akses, id_cluster;
+
+-- 17  smart.tb_cluster_monitoring
+SELECT 'tb_cluster_monitoring' AS tabel, kode_project, id_project, id_cluster, COUNT(*) AS jumlah
+FROM u126464583_smart.tb_cluster_monitoring
+WHERE kode_project IN ('3huKI8','3huKI9') OR id_project IN (30,31)
+GROUP BY kode_project, id_project, id_cluster;
+
+C. UPDATE PER TABEL
+-------------------
+Salin mulai START TRANSACTION sampai SELECT ROW_COUNT() terakhir.
+Jika satu perintah gagal, hentikan proses dan jalankan ROLLBACK segera.
+Angka baris_diubah harus sesuai jumlah kandidat B2 di bagian B.
+
+START TRANSACTION;
+
+-- 01  smart.tb_devices
+UPDATE u126464583_smart.tb_devices
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_01;
+
+-- 02  smart.tb_summary_energy
+UPDATE u126464583_smart.tb_summary_energy
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_02;
+
+-- 03  smart.tb_summary_export
+UPDATE u126464583_smart.tb_summary_export
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_03;
+
+-- 04  smart.tb_energy_offset
+UPDATE u126464583_smart.tb_energy_offset
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_04;
+
+-- 05  smart.tb_energy_offset_monthly
+UPDATE u126464583_smart.tb_energy_offset_monthly
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_05;
+
+-- 06  smart.tb_energy_monthly
+UPDATE u126464583_smart.tb_energy_monthly
+SET url_akses = '3huKI9', id_project = 30
+WHERE url_akses = '3huKI8' AND BINARY url_akses = '3huKI8' AND id_project = 31;
+SELECT ROW_COUNT() AS baris_diubah_06;
+
+-- 07  smart.tb_trip
+UPDATE u126464583_smart.tb_trip
+SET url_akses = '3huKI9'
+WHERE url_akses = '3huKI8' AND BINARY url_akses = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_07;
+
+-- 08  smart.tb_report_core
+UPDATE u126464583_smart.tb_report_core
+SET url_akses = '3huKI9'
+WHERE url_akses = '3huKI8' AND BINARY url_akses = '3huKI8';
+SELECT ROW_COUNT() AS baris_diubah_08;
+
+-- 09  energymeter.tbl_monitoring_kwh
+UPDATE u126464583_energymeter.tbl_monitoring_kwh
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_09;
+
+-- 10  inverter_v3.tb_inverter_data
+UPDATE u126464583_inverter_v3.tb_inverter_data
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_10;
+
+-- 11  inverter_v3.tb_inverter_data_2
+UPDATE u126464583_inverter_v3.tb_inverter_data_2
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_11;
+
+-- 12  string3.tb_pv_string
+UPDATE u126464583_string3.tb_pv_string
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_12;
+
+-- 13  alarm.tb_alarm_system
+UPDATE u126464583_alarm.tb_alarm_system
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_13;
+
+-- 14  load.tb_power_meter_data
+UPDATE u126464583_load.tb_power_meter_data
+SET kode_project = '3huKI9'
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_14;
+
+-- 15  load.tb_load_customer
+UPDATE u126464583_load.tb_load_customer
+SET url_akses = '3huKI9'
+WHERE url_akses = '3huKI8' AND BINARY url_akses = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_15;
+
+-- 16  load.tb_pv_power
+UPDATE u126464583_load.tb_pv_power
+SET url_akses = '3huKI9'
+WHERE url_akses = '3huKI8' AND BINARY url_akses = '3huKI8' AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_16;
+
+-- 17  smart.tb_cluster_monitoring
+UPDATE u126464583_smart.tb_cluster_monitoring
+SET kode_project = '3huKI9', id_project = 30
+WHERE kode_project = '3huKI8' AND BINARY kode_project = '3huKI8' AND id_project = 31 AND id_cluster = 15;
+SELECT ROW_COUNT() AS baris_diubah_17;
+
+D. VALIDASI DAN PILIH SATU TINDAKAN
+------------------------------------
+Ulangi SELECT di A dan B dalam koneksi transaksi yang sama.
+- Jumlah baris dan kWh per bulan per cluster harus tetap sama.
+- Semua SN masih sama. Cluster 14 dan 15 berada pada kode 3huKI9.
+- Tidak ada sisa 3huKI8 di 17 tabel yang dimigrasikan.
+- Di tb_cluster_monitoring dan tb_energy_monthly cek juga id_project 30.
+- Dua master tb_project masih ada pada tahap ini.
+
+Jika ada kegagalan, selisih, atau keraguan, jalankan hanya perintah berikut.
+ROLLBACK;
+
+Jika semua pemeriksaan sesuai, simpan dengan menjalankan hanya perintah berikut.
+COMMIT;
+
+Setelah COMMIT, ROLLBACK tidak dapat membatalkan perubahan. Gunakan backup
+jika perlu pemulihan. Hindari membalik semua 3huKI9 karena B1 juga memakai kode itu.
+
+E. SEBELUM MEMBUKA KEMBALI VOLEX
+--------------------------------
+Lengkapi master 30 dengan informasi gabungan. Periksa akses dan referensi
+ke master 31 sebelum menonaktifkannya. Ikuti Migrasi-VLX.md untuk deploy.
+Pastikan job summary mengelompokkan energi per cluster dan tanggal.
+Aktifkan kembali pengirim dengan kode 3huKI9 dan cluster masing-masing.
+Pertahankan pengecualian sensor. Uji All = B1 + B2, target satu kali,
+PR, alarm, String Check, detail meter dan pembacaan kedua sensor.
